@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Keep a run: freeze its stats, snapshot every game into runs/<slug>/games/, then remove the
+# implementer worktrees (and their branches) so nothing lingers for the next tests.
+# Usage: bin/proto-keep <slug> [note]
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+slug="${1:?usage: proto-keep <slug> [note]}"
+run_dir="$ROOT/runs/$slug"
+[[ -f "$run_dir/launches.tsv" ]] || { echo "no run '$slug'" >&2; exit 2; }
+
+"$ROOT/bin/proto-stats" "$slug" > /dev/null
+mkdir -p "$run_dir/games"
+while IFS=$'\t' read -r label _ _ _ wt_path _ wt_id; do
+  if [[ -d "$wt_path/game" ]]; then
+    rm -rf "$run_dir/games/$label"
+    cp -a "$wt_path/game" "$run_dir/games/$label"
+    git -C "$wt_path" status --porcelain -- . ':!game' > "$run_dir/games/$label.outside-game.txt" || true
+  fi
+done < <(tail -n +2 "$run_dir/launches.tsv")
+{ date -Iseconds; echo "${2:-}"; } > "$run_dir/KEPT"
+
+"$ROOT/bin/proto-clean-worktrees" "$slug"
+echo "kept: $run_dir"

@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Per-target time, tokens and estimated cost of a run, read from the agents' own transcripts.
+
+Usage: bin/proto-stats <slug>   → writes runs/<slug>/stats.json and prints it.
+
+- Claude Code: ~/.claude/projects/<encoded worktree path>/**/*.jsonl (subagents included),
+  assistant usage deduplicated by message id.
+- Codex: ~/.codex/sessions/**/rollout-*.jsonl whose session_meta.cwd is the worktree
+  (auto-review/guardian sub-sessions included), last cumulative token_count of each.
+- Time = first transcript event → game/DONE.md mtime (or last event if no DONE.md).
+  Usage after DONE.md + 5 min is ignored, so chatting with the agent afterwards doesn't count.
+"""
+import csv, json, os, sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+GRACE_S = 300
+
+
+def ts(s):
+    return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
+
+
+def jsonl(path):
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            try:
+                yield json.loads(line)
+            except ValueError:
+                pass
+
+
+def load_pricing():
+    prices = {}
+    for line in (ROOT / "harness/pricing.tsv").read_text().splitlines():
+        if line.strip() and not line.startswith("#"):
+            m, *p = line.split("\t")
+            prices[m] = dict(zip(["input", "cache_read", "cache_write_5m", "cache_write_1h", "output"], map(float, p)))
+    return prices
+
+
+def empty():
+    return {"input": 0, "cache_read": 0, "cache_write_5m": 0, "cache_write_1h": 0, "output": 0}
+
+
+def claude_usage(wt_path, cutoff):
+    proj = Path.home() / ".claude/projects" / wt_path.replace("/", "-").replace(".", "-")
+    msgs, times = {}, []
+    for f in proj.rglob("*.jsonl"):
+        for e in jsonl(f):
+            t = e.get("timestamp")
+            if not t:
+                continue
+            t = ts(t)
+            if cutoff and t > cutoff:
+                continue
+            times.append(t)
+            m = e.get("message") or {}
+            if e.get("type") == "assistant" and m.get("usage") and m.get("id"):
+                msgs[m["id"]] = (m.get("model", "?"), m["usage"])  # last write wins (streamed updates)
+    per_model = {}
+    for model, u in msgs.values():
+        if model == "<synthetic>":
+            continue
+        c = per_model.setdefault(model, empty())
+        cc = u.get("cache_creation") or {}
+        w1h = cc.get("ephemeral_1h_input_tokens", 0)
+        w5m = cc.get("ephemeral_5m_input_tokens", u.get("cache_creation_input_tokens", 0) - w1h)
+        c["input"] += u.get("input_tokens", 0)
+        c["cache_read"] += u.get("cache_read_input_tokens", 0)
+        c["cache_write_5m"] += w5m
+        c["cache_write_1h"] += w1h
+        c["output"] += u.get("output_tokens", 0)
+    return per_model, times
+
+
+def codex_usage(wt_path, cutoff, since):
+    per_model, times = {}, []
+    for f in (Path.home() / ".codex/sessions").rglob("rollout-*.jsonl"):
+        if f.stat().st_mtime < since:
+            continue
+        first = next(jsonl(f), {})
+        if first.get("type") != "session_meta" or first.get("payload", {}).get("cwd") != wt_path:
+            continue
+        model, last = "?", None
+        for e in jsonl(f):
+            t = e.get("timestamp")
+            if not t or (cutoff and ts(t) > cutoff):
+                continue
+            times.append(ts(t))
+            p = e.get("payload") or {}
+            if e.get("type") == "turn_context" and model == "?":
+                model = p.get("model", "?")
+            if p.get("type") == "token_count" and (p.get("info") or {}).get("total_token_usage"):
+                last = p["info"]["total_token_usage"]
+        if last:
+            c = per_model.setdefault(model, empty())
+            cached = last.get("cached_input_tokens", 0)
+            c["input"] += last.get("input_tokens", 0) - cached
+            c["cache_read"] += cached
+            c["cache_write_5m"] += last.get("cache_write_input_tokens", 0)
+            c["output"] += last.get("output_tokens", 0)  # includes reasoning
+    return per_model, times
+
+
+def main(slug):
+    run_dir = ROOT / "runs" / slug
+    prices = load_pricing()
+    out = []
+    with open(run_dir / "launches.tsv") as f:
+        for row in csv.DictReader(f, delimiter="\t"):
+            wt = row["worktree_path"]
+            done = Path(wt) / "game/DONE.md"
+            done_t = done.stat().st_mtime if done.exists() else None
+            cutoff = done_t + GRACE_S if done_t else None
+            launch_json = run_dir / f"launch-{row['label']}.json"
+            since = launch_json.stat().st_mtime - 60 if launch_json.exists() else 0
+            if row["agent"] == "codex":
+                per_model, times = codex_usage(wt, cutoff, since)
+            else:
+                per_model, times = claude_usage(wt, cutoff)
+            start = min(times) if times else None
+            end = done_t or (max(times) if times else None)
+            cost, unpriced = 0.0, []
+            for model, c in per_model.items():
+                p = prices.get(model)
+                if not p:
+                    unpriced.append(model)
+                    continue
+                cost += sum(c[k] * p[k] for k in c) / 1e6
+            tok_in = sum(c["input"] + c["cache_read"] + c["cache_write_5m"] + c["cache_write_1h"] for c in per_model.values())
+            tok_out = sum(c["output"] for c in per_model.values())
+            out.append({
+                "label": row["label"], "agent": row["agent"], "model": row["model"], "effort": row["effort"],
+                "done": bool(done_t),
+                "seconds": round(end - start) if start and end else None,
+                "tokens_in": tok_in, "tokens_out": tok_out,
+                "cost_usd": round(cost, 2), "unpriced_models": unpriced,
+                "per_model": per_model,
+            })
+    result = {"slug": slug, "computed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "targets": out}
+    (run_dir / "stats.json").write_text(json.dumps(result, indent=2))
+    print(json.dumps(result, indent=2))
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit("usage: proto-stats <slug>")
+    main(sys.argv[1])

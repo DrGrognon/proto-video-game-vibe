@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build a side-by-side comparison page for a run and serve it.
+# Build a side-by-side comparison page for a run (games + time, tokens, cost) and serve it.
 # Usage: bin/proto-compare <slug> [port, default 8765]
 set -euo pipefail
 
@@ -8,32 +8,60 @@ slug="${1:?usage: proto-compare <slug> [port]}"
 port="${2:-8765}"
 run_dir="$ROOT/runs/$slug"
 site="$run_dir/site"
-rm -rf "$site" && mkdir -p "$site"
 
-cells=""
-while IFS=$'\t' read -r label agent model effort wt_path _ _; do
-  ln -s "$wt_path/game" "$site/$label"
-  status="⏳ running"; [[ -f "$wt_path/game/DONE.md" ]] && status="✅ done"
-  [[ -f "$wt_path/game/index.html" ]] || status="$status · ❌ no game/index.html"
-  cells+="<section><header><b>$label</b> <span>$agent · $model · $effort · $status</span>
-<a href=\"$label/\" target=\"_blank\">open ↗</a> <a href=\"$label/DONE.md\" target=\"_blank\">notes</a></header>
-<iframe src=\"$label/\" allow=\"autoplay; fullscreen; gamepad\"></iframe></section>"
+# A kept run is frozen: its games are snapshots and its stats are not recomputed.
+[[ -f "$run_dir/KEPT" && -f "$run_dir/stats.json" ]] || "$ROOT/bin/proto-stats" "$slug" > /dev/null
+
+rm -rf "$site" && mkdir -p "$site"
+while IFS=$'\t' read -r label _ _ _ wt_path _ _; do
+  src="$run_dir/games/$label"; [[ -d "$src" ]] || src="$wt_path/game"
+  ln -s "$src" "$site/$label"
 done < <(tail -n +2 "$run_dir/launches.tsv")
 
-cat > "$site/index.html" <<HTML
-<!doctype html><meta charset="utf-8"><title>proto: $slug</title>
+python3 - "$run_dir" "$site/index.html" <<'PY'
+import html, json, sys
+from pathlib import Path
+run_dir, out = Path(sys.argv[1]), Path(sys.argv[2])
+stats = json.loads((run_dir / "stats.json").read_text())
+site = out.parent
+
+def dur(s):
+    return "—" if s is None else f"{s // 60} min {s % 60:02d} s"
+def tok(n):
+    return f"{n / 1e6:.2f} M" if n >= 1e6 else f"{n / 1e3:.0f} k"
+
+rows, cells = [], []
+for t in stats["targets"]:
+    lab = t["label"]
+    has_game = (site / lab / "index.html").exists()
+    status = ("✅ done" if t["done"] else "⏳ running") + ("" if has_game else " · ❌ no game/index.html")
+    cost = f"${t['cost_usd']:.2f}" + (f" + {', '.join(t['unpriced_models'])} not priced" if t["unpriced_models"] else "")
+    rows.append(f"<tr><td><b>{lab}</b></td><td>{t['agent']} · {t['model']} · {t['effort']}</td><td>{status}</td>"
+                f"<td class=n>{dur(t['seconds'])}</td><td class=n>{tok(t['tokens_in'])}</td>"
+                f"<td class=n>{tok(t['tokens_out'])}</td><td class=n>{cost}</td></tr>")
+    cells.append(f"<section><header><b>{lab}</b> <span>{dur(t['seconds'])} · {tok(t['tokens_in'] + t['tokens_out'])} tok · {cost}</span>"
+                 f"<a href='{lab}/' target=_blank>open ↗</a> <a href='{lab}/DONE.md' target=_blank>notes</a></header>"
+                 f"<iframe src='{lab}/' allow='autoplay; fullscreen; gamepad'></iframe></section>")
+
+kept = " · kept" if (run_dir / "KEPT").exists() else ""
+out.write_text(f"""<!doctype html><meta charset="utf-8"><title>proto: {stats['slug']}</title>
 <style>
-  body{margin:0;font:14px system-ui;background:#111;color:#ddd}
-  h1{font-size:16px;margin:8px 12px} details{margin:0 12px 8px}
-  pre{white-space:pre-wrap;background:#1b1b1b;padding:8px}
-  main{display:grid;grid-template-columns:repeat(auto-fit,minmax(640px,1fr));gap:8px;padding:0 8px 8px}
-  header{padding:4px 0} header span{color:#999;margin:0 8px} a{color:#7ab}
-  iframe{width:100%;aspect-ratio:16/9;border:1px solid #333;background:#000}
+  body{{margin:0;font:14px system-ui;background:#111;color:#ddd}}
+  h1{{font-size:16px;margin:8px 12px}} h1 small{{color:#888;font-weight:normal}} details{{margin:0 12px 8px}}
+  pre{{white-space:pre-wrap;background:#1b1b1b;padding:8px}}
+  table{{border-collapse:collapse;margin:0 12px 10px}} td,th{{padding:3px 10px;border-bottom:1px solid #2a2a2a;text-align:left}}
+  th{{color:#888;font-weight:normal}} .n{{text-align:right;font-variant-numeric:tabular-nums}}
+  main{{display:grid;grid-template-columns:repeat(auto-fit,minmax(640px,1fr));gap:8px;padding:0 8px 8px}}
+  header{{padding:4px 0}} header span{{color:#999;margin:0 8px}} a{{color:#7ab}}
+  iframe{{width:100%;aspect-ratio:16/9;border:1px solid #333;background:#000}}
 </style>
-<h1>$slug</h1>
-<details><summary>prompt</summary><pre>$(sed 's/&/\&amp;/g; s/</\&lt;/g' "$run_dir/prompt.md")</pre></details>
-<main>$cells</main>
-HTML
+<h1>{html.escape(stats['slug'])} <small>stats {stats['computed_at']}{kept}</small></h1>
+<table><tr><th>target</th><th>model</th><th>status</th><th class=n>time</th><th class=n>tokens in</th><th class=n>tokens out</th><th class=n>est. cost (API price)</th></tr>
+{''.join(rows)}</table>
+<details><summary>prompt</summary><pre>{html.escape((run_dir / 'prompt.md').read_text())}</pre></details>
+<main>{''.join(cells)}</main>
+""")
+PY
 
 echo "Comparison: http://localhost:$port/  (Ctrl-C to stop)"
 exec python3 -m http.server "$port" --bind 127.0.0.1 --directory "$site"

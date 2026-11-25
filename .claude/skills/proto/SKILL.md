@@ -29,7 +29,21 @@ Input: $ARGUMENTS
    if one appears stuck (e.g. on a permission menu, visible with
    `orca-ide terminal read --terminal <handle> --json`), tell the user; do not answer it.
 5. **Compare.** Start `bin/proto-compare <slug>` in the background and give the user the URL
-   (`http://localhost:8765/`). Summarise each target's `game/DONE.md` in 2–3 lines and flag any
-   target with no `game/index.html`. No verdict on which is best unless the user asks.
+   (`http://localhost:8765/`; stop any earlier compare server on that port first). The page shows
+   time, tokens and estimated cost per target (from `bin/proto-stats`, API list prices in
+   `harness/pricing.tsv`). Give the same table in your reply, summarise each target's
+   `game/DONE.md` in 2–3 lines and flag any target with no `game/index.html`. No verdict on which
+   is best unless the user asks.
+
+## Keeping or discarding a run (only when the user asks)
+
+- **Keep** ("garde-le", "conserve ce run"): `bin/proto-keep <slug> "<user's note, if any>"`.
+  It freezes `stats.json`, copies each `game/` into `runs/<slug>/games/<label>/`, then removes
+  the implementer worktrees and branches. The run stays viewable with `bin/proto-compare <slug>`.
+- **Discard** ("jette", "nettoie"): `bin/proto-discard <slug>` removes the worktrees and the
+  run folder. It refuses a kept run; never delete a kept run unless the user names it explicitly.
+- **List kept runs**: `ls runs/*/KEPT` (first line date, second line the note).
+- Never keep or discard on your own initiative. `runs/` is gitignored, so it never reaches the
+  implementers' worktrees.
 
 Use `$ORCA_CLI_COMMAND` if set, else `orca-ide` — never bare `orca` (GNOME screen reader).

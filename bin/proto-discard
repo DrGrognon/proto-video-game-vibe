@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Throw a run away: remove its worktrees and its runs/<slug>/ folder. Refuses a kept run.
+# Usage: bin/proto-discard <slug>
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+slug="${1:?usage: proto-discard <slug>}"
+run_dir="$ROOT/runs/$slug"
+[[ -f "$run_dir/launches.tsv" ]] || { echo "no run '$slug'" >&2; exit 2; }
+[[ -f "$run_dir/KEPT" ]] && { echo "run '$slug' is kept; delete $run_dir by hand if you really mean it" >&2; exit 2; }
+
+"$ROOT/bin/proto-clean-worktrees" "$slug"
+rm -rf "$run_dir"
+echo "discarded: $slug"

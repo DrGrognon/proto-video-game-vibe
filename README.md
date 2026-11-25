@@ -19,10 +19,29 @@ The orchestrator (`.claude/skills/proto/SKILL.md`):
 2. runs `bin/proto-run`, which creates one worktree per line of `harness/targets.tsv`
    (`<slug>--<label>`) and launches that agent/model/effort with the brief;
 3. waits with `bin/proto-wait` until every `game/DONE.md` exists (2 h timeout);
-4. serves `bin/proto-compare` at http://localhost:8765/: every game in an iframe, side by side.
+4. serves `bin/proto-compare` at http://localhost:8765/: every game in an iframe, side by side,
+   with time, tokens and estimated cost per model.
 
 Manual equivalent: `bin/proto-run <slug> prompt.md`, `bin/proto-wait <slug>`,
 `bin/proto-compare <slug>`.
+
+Then ask the orchestrator to **keep** the run (`bin/proto-keep <slug> [note]`: snapshot of the
+games + frozen stats in `runs/<slug>/`, worktrees removed) or **discard** it
+(`bin/proto-discard <slug>`). Kept runs: `ls runs/*/KEPT`.
+
+## Time, tokens, cost
+
+`bin/proto-stats <slug>` reads the agents' own transcripts (`~/.claude/projects/…`,
+`~/.codex/sessions/…`), subagents included:
+
+- time = first transcript event → `game/DONE.md` written;
+- tokens in = input + cache reads + cache writes, tokens out = output (reasoning included);
+- cost = tokens × API list price in `harness/pricing.tsv`. This is an API-equivalent estimate,
+  not what a subscription bills. Models missing from the file are shown as "not priced"
+  (e.g. Codex's `codex-auto-review` guard).
+
+Usage logged more than 5 min after `DONE.md` is ignored, so chatting with an agent afterwards
+doesn't skew the numbers.
 
 ## Targets
 

@@ -1,0 +1,7 @@
+# USD per 1M tokens, API list price (estimate: subscription usage is not billed this way).
+# model	input	cache_read	cache_write_5m	cache_write_1h	output
+# Sources: Claude API model table (2026-11), OpenAI Standard tier per third-party summaries (2026-11).
+claude-fable-5-2	8	0.20	10	16	40
+claude-opus-5-5	4	0.20	5	8	20
+claude-sonnet-5-5	2	0.10	2.5	4	10
+gpt-6.2-astra	8	0.40	10	20	40
