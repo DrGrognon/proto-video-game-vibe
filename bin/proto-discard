@@ -10,5 +10,5 @@ run_dir="$ROOT/runs/$slug"
 [[ -f "$run_dir/KEPT" ]] && { echo "run '$slug' is kept; delete $run_dir by hand if you really mean it" >&2; exit 2; }
 
 "$ROOT/bin/proto-clean-worktrees" "$slug"
-rm -rf "$run_dir"
+rm -rf "$run_dir" "$ROOT/runs/_incoming/$slug.md"
 echo "discarded: $slug"
