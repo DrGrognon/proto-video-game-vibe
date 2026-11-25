@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Block until every implementer of a run wrote game/DONE.md (or timeout). Exit 0 if all done.
+# Usage: bin/proto-wait <slug> [timeout-minutes, default 120]
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+slug="${1:?usage: proto-wait <slug> [timeout-minutes]}"
+deadline=$(( $(date +%s) + ${2:-120} * 60 ))
+launches="$ROOT/runs/$slug/launches.tsv"
+
+while :; do
+  pending=()
+  while IFS=$'\t' read -r label _ _ _ wt_path _ _; do
+    [[ -f "$wt_path/game/DONE.md" ]] || pending+=("$label")
+  done < <(tail -n +2 "$launches")
+  if (( ${#pending[@]} == 0 )); then echo "all done"; exit 0; fi
+  if (( $(date +%s) >= deadline )); then echo "timeout, still pending: ${pending[*]}"; exit 1; fi
+  sleep 30
+done

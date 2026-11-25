@@ -1,0 +1,39 @@
+# proto-video-game-vibe
+
+Zero-shot game prototype bake-off: one prompt, several models, each alone in its own Orca
+worktree, no human in the loop; then compare the results side by side.
+
+## Use
+
+Open a Claude Code session at the root of this repo (in Orca) and type:
+
+```
+/proto A top-down twin-stick shooter where the arena shrinks every 30 seconds…
+```
+
+The orchestrator (`.claude/skills/proto/SKILL.md`):
+
+1. saves the prompt verbatim and prefixes it with the shared rules in `harness/brief-header.md`
+   (everything in `game/`, static `game/index.html`, no build step, no questions, write
+   `game/DONE.md` when finished);
+2. runs `bin/proto-run`, which creates one worktree per line of `harness/targets.tsv`
+   (`<slug>--<label>`) and launches that agent/model/effort with the brief;
+3. waits with `bin/proto-wait` until every `game/DONE.md` exists (2 h timeout);
+4. serves `bin/proto-compare` at http://localhost:8765/: every game in an iframe, side by side.
+
+Manual equivalent: `bin/proto-run <slug> prompt.md`, `bin/proto-wait <slug>`,
+`bin/proto-compare <slug>`.
+
+## Targets
+
+`harness/targets.tsv` (TAB-separated). Default: Claude Code `claude-fable-5-2` high, Codex
+`gpt-6.2-astra` high. Add a line to add a contender; pass another file as 3rd arg of
+`bin/proto-run` for a one-off run.
+
+## Files
+
+- `runs/<slug>/` (gitignored): prompt, full brief, launch receipts, `launches.tsv`, comparison site.
+- Implementer worktrees are plain Orca worktrees: delete them from Orca when done.
+- No `CLAUDE.md`/`AGENTS.md` on purpose: they would be checked out in every worktree and leak
+  into the implementers' context. The orchestrator skill is `disable-model-invocation`, so the
+  Claude implementer never sees it.

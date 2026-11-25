@@ -1,0 +1,3 @@
+# label	agent	model	effort   (TAB-separated; label = worktree suffix, no spaces)
+fable52-high	claude	claude-fable-5-2	high
+astra62-high	codex	gpt-6.2-astra	high

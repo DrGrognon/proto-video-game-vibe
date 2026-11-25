@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Build a side-by-side comparison page for a run and serve it.
+# Usage: bin/proto-compare <slug> [port, default 8765]
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+slug="${1:?usage: proto-compare <slug> [port]}"
+port="${2:-8765}"
+run_dir="$ROOT/runs/$slug"
+site="$run_dir/site"
+rm -rf "$site" && mkdir -p "$site"
+
+cells=""
+while IFS=$'\t' read -r label agent model effort wt_path _ _; do
+  ln -s "$wt_path/game" "$site/$label"
+  status="⏳ running"; [[ -f "$wt_path/game/DONE.md" ]] && status="✅ done"
+  [[ -f "$wt_path/game/index.html" ]] || status="$status · ❌ no game/index.html"
+  cells+="<section><header><b>$label</b> <span>$agent · $model · $effort · $status</span>
+<a href=\"$label/\" target=\"_blank\">open ↗</a> <a href=\"$label/DONE.md\" target=\"_blank\">notes</a></header>
+<iframe src=\"$label/\" allow=\"autoplay; fullscreen; gamepad\"></iframe></section>"
+done < <(tail -n +2 "$run_dir/launches.tsv")
+
+cat > "$site/index.html" <<HTML
+<!doctype html><meta charset="utf-8"><title>proto: $slug</title>
+<style>
+  body{margin:0;font:14px system-ui;background:#111;color:#ddd}
+  h1{font-size:16px;margin:8px 12px} details{margin:0 12px 8px}
+  pre{white-space:pre-wrap;background:#1b1b1b;padding:8px}
+  main{display:grid;grid-template-columns:repeat(auto-fit,minmax(640px,1fr));gap:8px;padding:0 8px 8px}
+  header{padding:4px 0} header span{color:#999;margin:0 8px} a{color:#7ab}
+  iframe{width:100%;aspect-ratio:16/9;border:1px solid #333;background:#000}
+</style>
+<h1>$slug</h1>
+<details><summary>prompt</summary><pre>$(sed 's/&/\&amp;/g; s/</\&lt;/g' "$run_dir/prompt.md")</pre></details>
+<main>$cells</main>
+HTML
+
+echo "Comparison: http://localhost:$port/  (Ctrl-C to stop)"
+exec python3 -m http.server "$port" --bind 127.0.0.1 --directory "$site"

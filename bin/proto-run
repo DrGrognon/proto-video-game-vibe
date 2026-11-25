@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Launch the same zero-shot prototype brief on every target, one Orca worktree each.
+# Usage: bin/proto-run <slug> <prompt-file> [targets-file]
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ORCA="${ORCA_CLI_COMMAND:-orca-ide}"
+
+slug="${1:?usage: proto-run <slug> <prompt-file> [targets-file]}"
+prompt_file="${2:?usage: proto-run <slug> <prompt-file> [targets-file]}"
+targets="${3:-$ROOT/harness/targets.tsv}"
+[[ "$slug" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "slug must be kebab-case: $slug" >&2; exit 2; }
+
+run_dir="$ROOT/runs/$slug"
+[[ -e "$run_dir/launches.tsv" ]] && { echo "run '$slug' already exists: $run_dir" >&2; exit 2; }
+mkdir -p "$run_dir"
+cp "$prompt_file" "$run_dir/prompt.md"
+cat "$ROOT/harness/brief-header.md" "$run_dir/prompt.md" > "$run_dir/brief.md"
+brief="$(cat "$run_dir/brief.md")"
+
+base="$(git -C "$ROOT" branch --show-current)"
+printf 'label\tagent\tmodel\teffort\tworktree_path\thandle\tworktree_id\n' > "$run_dir/launches.tsv"
+
+grep -v '^\s*#' "$targets" | grep -v '^\s*$' | while IFS=$'\t' read -r label agent model effort; do
+  echo "→ $label ($agent $model $effort)" >&2
+  out="$("$ORCA" worktree create --name "$slug--$label" --no-parent --base-branch "$base" \
+      --setup skip --agent "$agent" --model "$model" --effort "$effort" --surface terminal \
+      --comment "zero-shot proto '$slug' — $agent $model $effort" \
+      --prompt "$brief" --json)"
+  echo "$out" > "$run_dir/launch-$label.json"
+  wt_id="$(jq -r '.result.worktree.id // .result.id // empty' <<<"$out")"
+  wt_path="$(jq -r '.result.worktree.path // .result.path // empty' <<<"$out")"
+  [[ -z "$wt_path" && "$wt_id" == *::* ]] && wt_path="${wt_id#*::}"   # id is <repoId>::<path>
+  [[ -n "$wt_path" ]] || { echo "  ✗ could not read worktree path, see $run_dir/launch-$label.json" >&2; }
+  handle="$(jq -r '.result.launch.outcome.handle // .result.agentTerminalHandle // empty' <<<"$out")"
+  prompt_outcome="$(jq -r '.result.launch.prompt.outcome // "unknown"' <<<"$out")"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$label" "$agent" "$model" "$effort" "$wt_path" "$handle" "$wt_id" >> "$run_dir/launches.tsv"
+  echo "  worktree=$wt_path handle=$handle prompt=$prompt_outcome" >&2
+done
+
+echo "$run_dir/launches.tsv"
