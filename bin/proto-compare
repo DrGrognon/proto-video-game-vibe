@@ -40,7 +40,7 @@ for t in stats["targets"]:
                 f"<td class=n>{dur(t['seconds'])}</td><td class=n>{tok(t['tokens_in'])}</td>"
                 f"<td class=n>{tok(t['tokens_out'])}</td><td class=n>{cost}</td></tr>")
     cells.append(f"<section><header><b>{lab}</b> <span>{dur(t['seconds'])} · {tok(t['tokens_in'] + t['tokens_out'])} tok · {cost}</span>"
-                 f"<a href='{lab}/' target=_blank>open ↗</a> <a href='{lab}/DONE.md' target=_blank>notes</a></header>"
+                 f"<a href='{lab}/' target=_blank>open ↗</a> <a href='{lab}/DONE.md' target=_blank>notes</a> <button class=fs>⛶ plein écran</button></header>"
                  f"<iframe src='{lab}/' allow='autoplay; fullscreen; gamepad'></iframe></section>")
 
 kept = " · kept" if (run_dir / "KEPT").exists() else ""
@@ -54,7 +54,16 @@ out.write_text(f"""<!doctype html><meta charset="utf-8"><title>proto: {stats['sl
   main{{display:grid;grid-template-columns:repeat(auto-fit,minmax(640px,1fr));gap:8px;padding:0 8px 8px}}
   header{{padding:4px 0}} header span{{color:#999;margin:0 8px}} a{{color:#7ab}}
   iframe{{width:100%;aspect-ratio:16/9;border:1px solid #333;background:#000}}
+  button.fs{{background:#222;color:#ddd;border:1px solid #444;border-radius:3px;cursor:pointer;margin-left:8px}}
 </style>
+<script>
+  // Fullscreen the game's iframe, then give it focus so keyboard/pointer lock go to the game. Esc exits.
+  addEventListener('click', e => {{
+    const b = e.target.closest('button.fs'); if (!b) return;
+    const f = b.closest('section').querySelector('iframe');
+    f.requestFullscreen().then(() => f.focus());
+  }});
+</script>
 <h1>{html.escape(stats['slug'])} <small>stats {stats['computed_at']}{kept}</small></h1>
 <table><tr><th>target</th><th>model</th><th>status</th><th class=n>time</th><th class=n>tokens in</th><th class=n>tokens out</th><th class=n>est. cost (API price)</th></tr>
 {''.join(rows)}</table>
