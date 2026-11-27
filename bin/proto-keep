@@ -18,7 +18,10 @@ while IFS=$'\t' read -r label _ _ _ wt_path _ wt_id; do
     git -C "$wt_path" status --porcelain -- . ':!game' > "$run_dir/games/$label.outside-game.txt" || true
   fi
 done < <(tail -n +2 "$run_dir/launches.tsv")
-{ date -Iseconds; echo "${2:-}"; } > "$run_dir/KEPT"
+# Keeping again (after proto-run --add) without a new note keeps the earlier one.
+note="${2:-}"
+if [[ -z "$note" && -f "$run_dir/KEPT" ]]; then note="$(sed -n '2p' "$run_dir/KEPT")"; fi
+{ date -Iseconds; echo "$note"; } > "$run_dir/KEPT"
 
 "$ROOT/bin/proto-clean-worktrees" "$slug"
 echo "kept: $run_dir"

@@ -35,6 +35,14 @@ Input: $ARGUMENTS
    `game/DONE.md` in 2–3 lines and flag any target with no `game/index.html`. No verdict on which
    is best unless the user asks.
 
+## Adding targets to an existing run (only when the user asks)
+
+`bin/proto-run --add <slug> <targets-file>` launches more targets on a run that already exists,
+kept or not, with the brief that run was launched with (`runs/<slug>/brief.md`), so every target
+gets the same thing. It refuses a label the run already has. Then wait and compare as in steps
+4–5: targets kept earlier count as done, keep their frozen stats and are served from their
+snapshot. Keeping the run again snapshots the new targets and leaves the earlier ones untouched.
+
 ## Keeping or discarding a run (only when the user asks)
 
 - **Keep** ("garde-le", "conserve ce run"): `bin/proto-keep <slug> "<user's note, if any>"`.

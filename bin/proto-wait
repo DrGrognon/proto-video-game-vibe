@@ -11,7 +11,8 @@ launches="$ROOT/runs/$slug/launches.tsv"
 while :; do
   pending=()
   while IFS=$'\t' read -r label _ _ _ wt_path _ _; do
-    [[ -f "$wt_path/game/DONE.md" ]] || pending+=("$label")
+    # A kept target has no worktree any more: its snapshot counts as done.
+    [[ -f "$wt_path/game/DONE.md" || -f "$ROOT/runs/$slug/games/$label/DONE.md" ]] || pending+=("$label")
   done < <(tail -n +2 "$launches")
   if (( ${#pending[@]} == 0 )); then echo "all done"; exit 0; fi
   if (( $(date +%s) >= deadline )); then echo "timeout, still pending: ${pending[*]}"; exit 1; fi

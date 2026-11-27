@@ -9,8 +9,13 @@ port="${2:-8765}"
 run_dir="$ROOT/runs/$slug"
 site="$run_dir/site"
 
-# A kept run is frozen: its games are snapshots and its stats are not recomputed.
-[[ -f "$run_dir/KEPT" && -f "$run_dir/stats.json" ]] || "$ROOT/bin/proto-stats" "$slug" > /dev/null
+# A kept run is frozen: its games are snapshots and its stats are not recomputed, unless targets
+# were added since (proto-run --add) and still have a live worktree.
+live=0
+while IFS=$'\t' read -r _ _ _ _ wt_path _ _; do
+  if [[ -d "$wt_path" ]]; then live=1; fi
+done < <(tail -n +2 "$run_dir/launches.tsv")
+[[ -f "$run_dir/KEPT" && -f "$run_dir/stats.json" && "$live" == 0 ]] || "$ROOT/bin/proto-stats" "$slug" > /dev/null
 
 rm -rf "$site" && mkdir -p "$site"
 while IFS=$'\t' read -r label _ _ _ wt_path _ _; do

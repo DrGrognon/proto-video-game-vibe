@@ -25,6 +25,9 @@ The orchestrator (`.claude/skills/proto/SKILL.md`):
 Manual equivalent: `bin/proto-run <slug> prompt.md`, `bin/proto-wait <slug>`,
 `bin/proto-compare <slug>`.
 
+More contenders on a run that already exists (kept or not), with the same brief:
+`bin/proto-run --add <slug> <targets-file>`, then wait and compare as above.
+
 Then ask the orchestrator to **keep** the run (`bin/proto-keep <slug> [note]`: snapshot of the
 games + frozen stats in `runs/<slug>/`, worktrees removed) or **discard** it
 (`bin/proto-discard <slug>`). Kept runs: `ls runs/*/KEPT`.

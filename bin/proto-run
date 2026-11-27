@@ -1,25 +1,41 @@
 #!/usr/bin/env bash
 # Launch the same zero-shot prototype brief on every target, one Orca worktree each.
 # Usage: bin/proto-run <slug> <prompt-file> [targets-file]
+#        bin/proto-run --add <slug> <targets-file>   (more targets on an existing run, same brief)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ORCA="${ORCA_CLI_COMMAND:-orca-ide}"
 
-slug="${1:?usage: proto-run <slug> <prompt-file> [targets-file]}"
-prompt_file="${2:?usage: proto-run <slug> <prompt-file> [targets-file]}"
-targets="${3:-$ROOT/harness/targets.tsv}"
+usage="usage: proto-run <slug> <prompt-file> [targets-file] | proto-run --add <slug> <targets-file>"
+add=0
+[[ "${1:-}" == "--add" ]] && { add=1; shift; }
+slug="${1:?$usage}"
+if (( add )); then
+  targets="${2:?$usage}"
+else
+  prompt_file="${2:?$usage}"
+  targets="${3:-$ROOT/harness/targets.tsv}"
+fi
 [[ "$slug" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "slug must be kebab-case: $slug" >&2; exit 2; }
 
 run_dir="$ROOT/runs/$slug"
-[[ -e "$run_dir/launches.tsv" ]] && { echo "run '$slug' already exists: $run_dir" >&2; exit 2; }
-mkdir -p "$run_dir"
-cp "$prompt_file" "$run_dir/prompt.md"
-cat "$ROOT/harness/brief-header.md" "$run_dir/prompt.md" > "$run_dir/brief.md"
+if (( add )); then
+  # The new targets get the brief the run was launched with, not a rebuilt one.
+  [[ -f "$run_dir/launches.tsv" && -f "$run_dir/brief.md" ]] || { echo "no run '$slug' to add to" >&2; exit 2; }
+  dup="$(grep -v '^\s*#' "$targets" | grep -v '^\s*$' | cut -f1 \
+      | grep -Fxf <(tail -n +2 "$run_dir/launches.tsv" | cut -f1) || true)"
+  [[ -z "$dup" ]] || { echo "already in run '$slug': $dup" >&2; exit 2; }
+else
+  [[ -e "$run_dir/launches.tsv" ]] && { echo "run '$slug' already exists: $run_dir" >&2; exit 2; }
+  mkdir -p "$run_dir"
+  cp "$prompt_file" "$run_dir/prompt.md"
+  cat "$ROOT/harness/brief-header.md" "$run_dir/prompt.md" > "$run_dir/brief.md"
+  printf 'label\tagent\tmodel\teffort\tworktree_path\thandle\tworktree_id\n' > "$run_dir/launches.tsv"
+fi
 brief="$(cat "$run_dir/brief.md")"
 
 base="$(git -C "$ROOT" branch --show-current)"
-printf 'label\tagent\tmodel\teffort\tworktree_path\thandle\tworktree_id\n' > "$run_dir/launches.tsv"
 
 grep -v '^\s*#' "$targets" | grep -v '^\s*$' | while IFS=$'\t' read -r label agent model effort; do
   echo "→ $label ($agent $model $effort)" >&2

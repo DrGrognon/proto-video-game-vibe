@@ -9,6 +9,8 @@ Usage: bin/proto-stats <slug>   → writes runs/<slug>/stats.json and prints it.
   (auto-review/guardian sub-sessions included), last cumulative token_count of each.
 - Time = first transcript event → game/DONE.md mtime (or last event if no DONE.md).
   Usage after DONE.md + 5 min is ignored, so chatting with the agent afterwards doesn't count.
+- A target whose worktree is gone (kept earlier) keeps the entry it already has in stats.json:
+  its DONE.md time can no longer be read, so recomputing would only degrade it.
 """
 import csv, json, os, sys
 from datetime import datetime, timezone
@@ -107,10 +109,15 @@ def codex_usage(wt_path, cutoff, since):
 def main(slug):
     run_dir = ROOT / "runs" / slug
     prices = load_pricing()
+    stats_file = run_dir / "stats.json"
+    frozen = {t["label"]: t for t in json.loads(stats_file.read_text())["targets"]} if stats_file.exists() else {}
     out = []
     with open(run_dir / "launches.tsv") as f:
         for row in csv.DictReader(f, delimiter="\t"):
             wt = row["worktree_path"]
+            if not Path(wt).exists() and row["label"] in frozen:
+                out.append(frozen[row["label"]])
+                continue
             done = Path(wt) / "game/DONE.md"
             done_t = done.stat().st_mtime if done.exists() else None
             cutoff = done_t + GRACE_S if done_t else None
@@ -140,7 +147,7 @@ def main(slug):
                 "per_model": per_model,
             })
     result = {"slug": slug, "computed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "targets": out}
-    (run_dir / "stats.json").write_text(json.dumps(result, indent=2))
+    stats_file.write_text(json.dumps(result, indent=2))
     print(json.dumps(result, indent=2))
 
 
