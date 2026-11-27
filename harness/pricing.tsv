@@ -5,3 +5,4 @@ claude-fable-5-2	8	0.20	10	16	40
 claude-opus-5-5	4	0.20	5	8	20
 claude-sonnet-5-5	2	0.10	2.5	4	10
 gpt-6.2-astra	8	0.40	10	20	40
+gpt-6.1-sol	2	0.10	2.5	5	10
