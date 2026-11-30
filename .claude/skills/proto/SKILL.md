@@ -46,12 +46,16 @@ snapshot. Keeping the run again snapshots the new targets and leaves the earlier
 ## Keeping or discarding a run (only when the user asks)
 
 - **Keep** ("garde-le", "conserve ce run"): `bin/proto-keep <slug> "<user's note, if any>"`.
-  It freezes `stats.json`, copies each `game/` into `runs/<slug>/games/<label>/`, then removes
-  the implementer worktrees and branches. The run stays viewable with `bin/proto-compare <slug>`.
+  It freezes `stats.json`, copies each `game/` into `runs/<slug>/games/<label>/`, removes the
+  implementer worktrees and branches, then commits the run in the `runs/` repository. The run
+  stays viewable with `bin/proto-compare <slug>`.
 - **Discard** ("jette", "nettoie"): `bin/proto-discard <slug>` removes the worktrees and the
   run folder. It refuses a kept run; never delete a kept run unless the user names it explicitly.
-- **List kept runs**: `ls runs/*/KEPT` (first line date, second line the note).
-- Never keep or discard on your own initiative. `runs/` is gitignored, so it never reaches the
-  implementers' worktrees.
+- **List kept runs**: `ls runs/*/KEPT` (date, note, then the harness commit at keep time).
+- Never keep or discard on your own initiative.
+- `runs/` is ignored by this repo and is a git repository of its own: kept runs are versioned
+  there, never here. Do not track run content in this repo, not even on another branch — the
+  implementers' worktrees share this repo's history and would be able to read earlier games.
+- Paths in `launches.tsv` and `launch-<label>.json` are stored with `~` for the home directory.
 
 Use `$ORCA_CLI_COMMAND` if set, else `orca-ide` — never bare `orca` (GNOME screen reader).

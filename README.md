@@ -55,6 +55,11 @@ doesn't skew the numbers.
 ## Files
 
 - `runs/<slug>/` (gitignored): prompt, full brief, launch receipts, `launches.tsv`, comparison site.
+  Paths in them are stored with `~` for the home directory.
+- `runs/` is a separate git repository (created on the first keep): `bin/proto-keep` commits each
+  kept run there, with the harness commit in `KEPT` and in the commit message. It is kept out of
+  this repo on purpose: worktrees share a repo's whole history, so runs tracked here, even on
+  another branch, would be readable by the implementers.
 - Implementer worktrees are plain Orca worktrees: delete them from Orca when done.
 - No `CLAUDE.md`/`AGENTS.md` on purpose: they would be checked out in every worktree and leak
   into the implementers' context. The orchestrator skill is `disable-model-invocation`, so the

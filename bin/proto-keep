@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Keep a run: freeze its stats, snapshot every game into runs/<slug>/games/, then remove the
-# implementer worktrees (and their branches) so nothing lingers for the next tests.
+# Keep a run: freeze its stats, snapshot every game into runs/<slug>/games/, remove the
+# implementer worktrees (and their branches) so nothing lingers for the next tests, then commit
+# the run in the runs/ repository.
 # Usage: bin/proto-keep <slug> [note]
 set -euo pipefail
 
@@ -22,7 +23,25 @@ done < <(tail -n +2 "$run_dir/launches.tsv")
 # Keeping again (after proto-run --add) without a new note keeps the earlier one.
 note="${2:-}"
 if [[ -z "$note" && -f "$run_dir/KEPT" ]]; then note="$(sed -n '2p' "$run_dir/KEPT")"; fi
-{ date -Iseconds; echo "$note"; } > "$run_dir/KEPT"
+harness="$(git -C "$ROOT" rev-parse --short HEAD)"
+[[ -z "$(git -C "$ROOT" status --porcelain)" ]] || harness+="-dirty"
+{ date -Iseconds; echo "$note"; echo "harness $harness"; } > "$run_dir/KEPT"
 
 "$ROOT/bin/proto-clean-worktrees" "$slug"
+
+# runs/ is a git repository of its own, ignored by this one: kept runs are versioned without ever
+# being checked out in an implementer worktree or reachable from its git history.
+commit_run() {
+  local runs="$ROOT/runs"
+  if [[ ! -d "$runs/.git" ]]; then
+    git init -q -b master "$runs" || return 1
+    [[ -f "$runs/.gitignore" ]] || printf '%s\n' '# Rebuilt by bin/proto-compare (symlinks to the games).' '*/site/' '*.log' > "$runs/.gitignore"
+    git -C "$runs" add .gitignore || return 1
+  fi
+  git -C "$runs" add -A -- "$slug" || return 1
+  if [[ -f "$runs/_incoming/$slug.md" ]]; then git -C "$runs" add -- "_incoming/$slug.md" || return 1; fi
+  git -C "$runs" diff --cached --quiet && return 0
+  git -C "$runs" commit -q -m "Keep $slug" -m "Harness: $harness${note:+$'\n'Note: $note}"
+}
+commit_run || echo "kept, but could not commit '$slug' in $ROOT/runs" >&2
 echo "kept: $run_dir"
