@@ -34,7 +34,7 @@ harness="$(git -C "$ROOT" rev-parse --short HEAD)"
 commit_run() {
   local runs="$ROOT/runs"
   if [[ ! -d "$runs/.git" ]]; then
-    git init -q -b master "$runs" || return 1
+    git init -q -b main "$runs" || return 1
     [[ -f "$runs/.gitignore" ]] || printf '%s\n' '# Rebuilt by bin/proto-compare (symlinks to the games).' '*/site/' '*.log' > "$runs/.gitignore"
     git -C "$runs" add .gitignore || return 1
   fi
