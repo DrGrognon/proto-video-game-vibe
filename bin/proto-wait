@@ -11,6 +11,7 @@ launches="$ROOT/runs/$slug/launches.tsv"
 while :; do
   pending=()
   while IFS=$'\t' read -r label _ _ _ wt_path _ _; do
+    wt_path="${wt_path/#\~/$HOME}"   # launches.tsv stores ~ for the home directory
     # A kept target has no worktree any more: its snapshot counts as done.
     [[ -f "$wt_path/game/DONE.md" || -f "$ROOT/runs/$slug/games/$label/DONE.md" ]] || pending+=("$label")
   done < <(tail -n +2 "$launches")

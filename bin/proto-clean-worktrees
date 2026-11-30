@@ -8,6 +8,9 @@ ORCA="${ORCA_CLI_COMMAND:-orca-ide}"
 slug="${1:?usage: proto-clean-worktrees <slug>}"
 
 while IFS=$'\t' read -r label _ _ _ wt_path _ wt_id; do
+  # launches.tsv stores ~ for the home directory, in the path and in the Orca worktree id.
+  wt_path="${wt_path/#\~/$HOME}"
+  wt_id="${wt_id/::\~/::$HOME}"
   [[ -d "$wt_path" ]] || continue
   if "$ORCA" worktree rm --worktree "id:$wt_id" --force --delete-branch --json > /dev/null; then
     echo "removed worktree $label"

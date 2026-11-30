@@ -13,12 +13,14 @@ site="$run_dir/site"
 # were added since (proto-run --add) and still have a live worktree.
 live=0
 while IFS=$'\t' read -r _ _ _ _ wt_path _ _; do
+  wt_path="${wt_path/#\~/$HOME}"   # launches.tsv stores ~ for the home directory
   if [[ -d "$wt_path" ]]; then live=1; fi
 done < <(tail -n +2 "$run_dir/launches.tsv")
 [[ -f "$run_dir/KEPT" && -f "$run_dir/stats.json" && "$live" == 0 ]] || "$ROOT/bin/proto-stats" "$slug" > /dev/null
 
 rm -rf "$site" && mkdir -p "$site"
 while IFS=$'\t' read -r label _ _ _ wt_path _ _; do
+  wt_path="${wt_path/#\~/$HOME}"   # launches.tsv stores ~ for the home directory
   src="$run_dir/games/$label"; [[ -d "$src" ]] || src="$wt_path/game"
   ln -s "$src" "$site/$label"
 done < <(tail -n +2 "$run_dir/launches.tsv")

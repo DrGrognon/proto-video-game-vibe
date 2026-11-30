@@ -114,7 +114,7 @@ def main(slug):
     out = []
     with open(run_dir / "launches.tsv") as f:
         for row in csv.DictReader(f, delimiter="\t"):
-            wt = row["worktree_path"]
+            wt = os.path.expanduser(row["worktree_path"])  # stored with ~ for the home directory
             if not Path(wt).exists() and row["label"] in frozen:
                 out.append(frozen[row["label"]])
                 continue

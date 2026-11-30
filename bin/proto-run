@@ -43,14 +43,16 @@ grep -v '^\s*#' "$targets" | grep -v '^\s*$' | while IFS=$'\t' read -r label age
       --setup skip --agent "$agent" --model "$model" --effort "$effort" --surface terminal \
       --comment "zero-shot proto '$slug' — $agent $model $effort" \
       --prompt "$brief" --json)"
-  echo "$out" > "$run_dir/launch-$label.json"
+  # Stored with ~ for the home directory, so the run's files carry no user name (readers expand it).
+  echo "${out//"$HOME"/'~'}" > "$run_dir/launch-$label.json"
   wt_id="$(jq -r '.result.worktree.id // .result.id // empty' <<<"$out")"
   wt_path="$(jq -r '.result.worktree.path // .result.path // empty' <<<"$out")"
   [[ -z "$wt_path" && "$wt_id" == *::* ]] && wt_path="${wt_id#*::}"   # id is <repoId>::<path>
   [[ -n "$wt_path" ]] || { echo "  ✗ could not read worktree path, see $run_dir/launch-$label.json" >&2; }
   handle="$(jq -r '.result.launch.outcome.handle // .result.agentTerminalHandle // empty' <<<"$out")"
   prompt_outcome="$(jq -r '.result.launch.prompt.outcome // "unknown"' <<<"$out")"
-  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$label" "$agent" "$model" "$effort" "$wt_path" "$handle" "$wt_id" >> "$run_dir/launches.tsv"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$label" "$agent" "$model" "$effort" \
+      "${wt_path/#"$HOME"/'~'}" "$handle" "${wt_id/"::$HOME"/'::~'}" >> "$run_dir/launches.tsv"
   echo "  worktree=$wt_path handle=$handle prompt=$prompt_outcome" >&2
 done
 

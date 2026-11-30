@@ -12,6 +12,7 @@ run_dir="$ROOT/runs/$slug"
 "$ROOT/bin/proto-stats" "$slug" > /dev/null
 mkdir -p "$run_dir/games"
 while IFS=$'\t' read -r label _ _ _ wt_path _ wt_id; do
+  wt_path="${wt_path/#\~/$HOME}"   # launches.tsv stores ~ for the home directory
   if [[ -d "$wt_path/game" ]]; then
     rm -rf "$run_dir/games/$label"
     cp -a "$wt_path/game" "$run_dir/games/$label"
