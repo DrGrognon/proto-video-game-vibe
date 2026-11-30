@@ -32,6 +32,19 @@ Then ask the orchestrator to **keep** the run (`bin/proto-keep <slug> [note]`: s
 games + frozen stats in `runs/<slug>/`, worktrees removed) or **discard** it
 (`bin/proto-discard <slug>`). Kept runs: `ls runs/*/KEPT`.
 
+## Kept runs
+
+Kept runs are versioned in a separate repository, checked out as `runs/` (ignored by this one).
+To get them, from the root of this repo:
+
+```
+git clone git@github.com:DrGrognon/proto-video-game-vibe-runs.git runs
+```
+
+Then `bin/proto-compare <slug>` shows any of them. `bin/proto-keep` commits each kept run in
+`runs/`; pushing it is up to you (`git -C runs push`). Without the clone, the first keep creates
+an empty `runs/` repository instead.
+
 ## Time, tokens, cost
 
 `bin/proto-stats <slug>` reads the agents' own transcripts (`~/.claude/projects/…`,
@@ -56,10 +69,10 @@ doesn't skew the numbers.
 
 - `runs/<slug>/` (gitignored): prompt, full brief, launch receipts, `launches.tsv`, comparison site.
   Paths in them are stored with `~` for the home directory.
-- `runs/` is a separate git repository (created on the first keep): `bin/proto-keep` commits each
-  kept run there, with the harness commit in `KEPT` and in the commit message. It is kept out of
-  this repo on purpose: worktrees share a repo's whole history, so runs tracked here, even on
-  another branch, would be readable by the implementers.
+- `runs/` is a separate git repository (see Kept runs): `bin/proto-keep` commits each kept run
+  there, with the harness commit in `KEPT` and in the commit message. It is kept out of this repo
+  on purpose: worktrees share a repo's whole history, so runs tracked here, even on another
+  branch, would be readable by the implementers.
 - Implementer worktrees are plain Orca worktrees: delete them from Orca when done.
 - No `CLAUDE.md`/`AGENTS.md` on purpose: they would be checked out in every worktree and leak
   into the implementers' context. The orchestrator skill is `disable-model-invocation`, so the
